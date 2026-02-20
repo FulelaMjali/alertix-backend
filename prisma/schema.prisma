@@ -1,0 +1,144 @@
+// prisma/schema.prisma
+// Single source of truth for the database structure.
+// After editing this file, run: npm run db:migrate
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique // Clerk user ID — links our DB record to the auth provider
+  email     String   @unique
+  name      String?
+  pushToken String?  // Expo push token — updated on each app open
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reminders Reminder[]
+  follows   Follow[]
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  // External IDs per platform — nullable because not every event exists on every platform
+  ticketmasterId String? @unique
+  computicketId  String? @unique
+  quicketId      String? @unique
+
+  title       String
+  artist      String
+  genre       String?
+  description String?
+  imageUrl    String?
+
+  // Venue details
+  venueName   String
+  venueCity   String
+  venueAddress String?
+  venueLatitude  Float?
+  venueLongitude Float?
+
+  // Dates
+  eventDate   DateTime
+  saleDate    DateTime  // General on-sale start
+  presaleDate DateTime? // Optional presale window
+
+  // Ticket info
+  ticketUrl   String    // Deep-link URL to ticket platform
+  platform    Platform
+  priceMin    Int?      // In cents/rands
+  priceMax    Int?
+
+  // Metadata
+  lineupJson  Json      @default("[]") // String array of performer names
+  status      EventStatus @default(ACTIVE)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  reminders   Reminder[]
+  updates     EventUpdate[]
+  follows     Follow[]
+}
+
+model Reminder {
+  id        String         @id @default(cuid())
+  userId    String
+  eventId   String
+  // Which alert windows are active — stored as a JSON array of ReminderWindow values
+  windows   Json           @default("[\"FIVE_MIN\",\"ONE_HOUR\",\"ONE_DAY\"]")
+  status    ReminderStatus @default(ACTIVE)
+  outcome   ReminderOutcome?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId]) // One reminder per user per event
+}
+
+model Follow {
+  id        String   @id @default(cuid())
+  userId    String
+  eventId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+}
+
+model EventUpdate {
+  id        String     @id @default(cuid())
+  eventId   String
+  type      UpdateType
+  title     String
+  body      String
+  createdAt DateTime   @default(now())
+
+  event     Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+// ── Enums ─────────────────────────────────────────────────────────────────────
+
+enum Platform {
+  TICKETMASTER
+  COMPUTICKET
+  QUICKET
+}
+
+enum EventStatus {
+  ACTIVE
+  CANCELLED
+  POSTPONED
+  SOLD_OUT
+}
+
+enum ReminderStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum ReminderOutcome {
+  GOT_TICKETS
+  MISSED
+  SOLD_OUT
+}
+
+enum UpdateType {
+  LINEUP_CHANGE
+  DATE_CHANGE
+  VENUE_CHANGE
+  PRESALE_ANNOUNCED
+  NEW_TICKETS
+  CANCELLED
+  POSTPONED
+}
